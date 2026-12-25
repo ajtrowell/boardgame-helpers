@@ -1,6 +1,8 @@
 # boardgame-helpers
 A collection of programs that automate some of the steps of some tabletop games
 
+[Open the Risk: Europe calculator](https://ajtrowell.github.io/boardgame-helpers/risk_europe.html)
+
 Most of these should be self-explanatory.  The Javascript programs can be
 loaded into any web browser.  Enter any required data in the text fields
 and press the button for results.  You may need to examine the source code

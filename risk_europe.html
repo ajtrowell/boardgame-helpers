@@ -1,33 +1,265 @@
 <!-- SPDX-License-Identifier: 0BSD -->
 <!doctype html>
 <html><head>
-<title>Risk: Europe</title>
+<title>Risk: Europe Battle Simulator</title>
 <meta http-equiv="content-type" content="text/html; charset=utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-.loss-orders {
+:root {
+    color-scheme: light;
+    --ink: #202e2c;
+    --muted: #52645e;
+    --line: #d9dfd6;
+    --paper: #fffdf7;
+    --green: #225a49;
+    --green-dark: #163f35;
+    --attack: #a14433;
+    --attack-wash: #f9ece5;
+    --defend: #265f5b;
+    --defend-wash: #e7f0ec;
+    --draw: #83714c;
+    --draw-wash: #f4efdf;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: #efeee5; color: var(--ink); }
+button, input { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .46; }
+:focus-visible { outline: 3px solid #936426; outline-offset: 3px; }
+h1, h2, h3, p { margin: 0; }
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.shell { max-width: 72rem; margin: 0 auto; padding: 2rem clamp(.75rem, 3vw, 2rem); }
+.masthead {
+    padding: clamp(1.35rem, 4vw, 2.4rem);
+    border-radius: 1.1rem 1.1rem 0 0;
+    color: #fffcf1;
+    background:
+        radial-gradient(ellipse at 90% 20%, #44726399, transparent 55%),
+        linear-gradient(115deg, #1a3431, #244a3f);
+    border-bottom: 4px solid #bd9b5d;
+}
+.masthead p { color: #d6e5d7; font-size: .9rem; font-weight: 650; }
+.masthead h1 {
+    font: 700 clamp(2.2rem, 5vw, 3.75rem)/1.12 Georgia, serif;
+    letter-spacing: -.035em;
+}
+.workspace {
+    border: 1px solid var(--line);
+    border-top: 0;
+    border-radius: 0 0 1.1rem 1.1rem;
+    background: var(--paper);
+    box-shadow: 0 .75rem 2.5rem #293d2610;
+}
+.tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-bottom: 1px solid var(--line);
+    padding: 0 clamp(.35rem, 2vw, 1.4rem);
+}
+.tab {
+    min-height: 3.15rem;
+    padding: .5rem .25rem;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font-size: clamp(.81rem, 2.6vw, 1rem);
+    font-weight: 650;
+}
+.tab:hover { background: #f1f3e9; color: var(--green-dark); }
+.tab[aria-selected="true"] { border-bottom-color: var(--green); color: var(--green-dark); }
+.tab:focus-visible { outline-offset: -5px; }
+.panel { padding: clamp(.9rem, 2.6vw, 1.7rem); }
+.panel-heading { margin-bottom: 1rem; }
+.panel-heading h2 { font: 700 1.55rem/1.25 Georgia, serif; }
+.supporting { color: var(--muted); font-size: .93rem; }
+.panel-heading .supporting { margin-top: .22rem; }
+.army-grid, .loss-orders, .result-armies {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+.army-card, .loss-card {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: .8rem;
+    background: #fffefa;
+}
+.attacker-card { --team: var(--attack); --team-wash: var(--attack-wash); }
+.defender-card { --team: var(--defend); --team-wash: var(--defend-wash); }
+.army-heading, .loss-heading {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.75rem;
-    margin: 0.75rem 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: .3rem 1rem;
+    padding: .68rem 1rem;
+    background: var(--team-wash);
+    border-bottom: 1px solid var(--line);
+    color: var(--team);
 }
-.loss-orders li {
-    margin: 0.25rem 0;
+.army-heading h3, .loss-heading h3 { font: 700 1.32rem/1.25 Georgia, serif; }
+.army-heading output { font-size: .88rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.unit-list { padding: .25rem .85rem; }
+.unit-row { padding: .55rem .1rem; }
+.unit-row + .unit-row { border-top: 1px solid #e8ebe3; }
+.unit-label { display: block; font-size: .89rem; font-weight: 700; }
+.unit-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .65rem; align-items: center; }
+.unit-controls input[type="range"] { width: 100%; height: 2.75rem; min-width: 0; margin: 0; accent-color: var(--team); }
+.stepper { display: grid; grid-template-columns: 2.75rem 3.25rem 2.75rem; }
+.stepper button, .stepper input {
+    min-height: 2.75rem;
+    min-width: 0;
+    border: 1px solid var(--line);
+    background: #fffefa;
+    color: var(--ink);
+    text-align: center;
 }
-.loss-orders li span {
-    display: inline-block;
-    min-width: 8em;
+.stepper button:first-child { border-radius: .45rem 0 0 .45rem; }
+.stepper button:last-child { border-radius: 0 .45rem .45rem 0; }
+.stepper button:hover { background: var(--team-wash); }
+.stepper input {
+    width: 100%;
+    border-inline: 0;
+    padding: 0 .12rem;
+    appearance: textfield;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
 }
-.loss-orders button + button {
-    margin-left: 0.25rem;
+.stepper input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.combat-options { display: grid; gap: .35rem; margin-top: 1rem; }
+.check {
+    display: flex;
+    align-items: center;
+    gap: .62rem;
+    width: fit-content;
+    min-height: 2.75rem;
+    font-weight: 650;
+    cursor: pointer;
+}
+.check input { width: 1.2rem; height: 1.2rem; margin: 0; flex: none; accent-color: var(--green); }
+.check:has(input:disabled) { color: var(--muted); cursor: default; }
+.castle-note { margin: -.2rem 0 .15rem 1.82rem; max-width: 41rem; }
+.loss-orders { margin-bottom: .75rem; }
+.loss-orders ol { margin: 0; padding: .3rem .8rem .3rem 2.4rem; }
+.loss-orders li { padding: .35rem 0; }
+.loss-orders li + li { border-top: 1px solid #e8ebe3; }
+.loss-row { display: flex; align-items: center; gap: .35rem; }
+.loss-row span { flex: 1; font-weight: 650; }
+.loss-row button { min-width: 2.75rem; }
+
+.button, .loss-row button, dialog button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: .45rem .7rem;
+    border: 1px solid var(--line);
+    border-radius: .45rem;
+    background: #fffefa;
+    color: var(--green-dark);
+    font-size: .92rem;
+    font-weight: 700;
+}
+.button:hover, .loss-row button:not(:disabled):hover, dialog button:hover { background: #eef2e8; }
+.button.primary, dialog button.primary { background: var(--green); color: white; border-color: var(--green); }
+.button.primary:hover, dialog button.primary:hover { background: var(--green-dark); }
+.button.quiet { border-color: transparent; background: transparent; color: var(--muted); }
+.action-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding: .75rem clamp(.9rem, 2.6vw, 1.7rem);
+    border-top: 1px solid var(--line);
+    border-radius: 0 0 1.1rem 1.1rem;
+    background: var(--paper);
+}
+.actions, .dialog-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+.actions .button { padding-inline: .9rem; }
+.form-error, #casualty-error { color: #8b3527; font-weight: 650; margin-bottom: .5rem; }
+.empty { padding: 1rem; border: 1px dashed var(--line); border-radius: .7rem; color: var(--muted); }
+.result-heading { display: flex; align-items: start; justify-content: space-between; gap: .75rem; }
+.result-heading h2 { font: 700 1.65rem/1.25 Georgia, serif; margin-bottom: .2rem; }
+.outcome-bar { display: flex; height: .7rem; margin: 1rem 0; overflow: hidden; border-radius: 2rem; }
+.outcome-bar span { flex-shrink: 0; background: var(--team); }
+.draw-card { --team: var(--draw); --team-wash: var(--draw-wash); }
+.outcome-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; }
+.outcome {
+    padding: .65rem clamp(.4rem, 2vw, .85rem);
+    border-radius: .6rem;
+    background: var(--team-wash);
+    color: var(--team);
+}
+.outcome span { display: block; font-size: .81rem; font-weight: 650; }
+.outcome strong { font-size: clamp(1.25rem, 4.5vw, 2.1rem); font-variant-numeric: tabular-nums; }
+.result-armies { margin-top: 1rem; }
+.survivors { padding: .75rem .9rem; border-left: 3px solid var(--team); border-radius: .4rem; background: var(--team-wash); }
+.survivors h3 { font-size: .98rem; margin-bottom: .2rem; color: var(--team); }
+.log-setup { padding: .85rem; background: #f1f3e9; border-radius: .65rem; }
+.log-setup p + p { margin-top: .3rem; }
+.log-round { margin-top: 1.15rem; }
+.log-round h3 { font: 700 1.2rem/1.4 Georgia, serif; }
+.log-round article { margin-top: .45rem; padding: .65rem .85rem; border: 1px solid var(--line); border-radius: .6rem; }
+.log-round h4 { margin: 0 0 .2rem; }
+.dice { overflow-wrap: anywhere; }
+.log-casualties { color: var(--muted); margin-top: .3rem; font-size: .9rem; }
+dialog {
+    width: min(28rem, calc(100% - 1.5rem));
+    max-height: calc(100% - 1.5rem);
+    padding: 1.1rem;
+    border: 1px solid var(--line);
+    border-radius: .85rem;
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: 0 1rem 3rem #14291f55;
+}
+dialog::backdrop { background: #172b28ad; }
+dialog h2 { font: 700 1.45rem/1.25 Georgia, serif; margin-bottom: .4rem; }
+dialog p { margin-bottom: .35rem; }
+.dialog-actions { margin-top: .7rem; }
+#casualty-choices label { display: flex; align-items: center; justify-content: space-between; gap: .55rem; }
+#casualty-choices input { min-height: 2.75rem; width: 4rem; padding: .3rem; border: 1px solid var(--line); border-radius: .4rem; }
+
+@media (max-width: 42rem) {
+    .shell { padding-top: .75rem; }
+    .army-grid, .loss-orders { grid-template-columns: minmax(0, 1fr); }
+    .actions .button:not(.quiet) { flex: 1; }
+}
+
+@media (max-width: 24rem) {
+    .panel, .action-bar { padding-inline: .65rem; }
+    .unit-list { padding-inline: .55rem; }
+    .unit-controls { gap: .4rem; }
+    .stepper { grid-template-columns: 2.75rem 2.65rem 2.75rem; }
+    .actions .button { padding-inline: .55rem; }
+    .result-armies { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
 </head>
-<body>Risk: Europe<br>
-Combat Resolver<br><br>
+<body>
 
 <script>
 
 const unit_names = ["Siege Weapons", "Archers", "Cavalry", "Footmen"];
+const singular_unit_names = ["siege weapon", "archer", "cavalry", "footman"];
 const default_loss_order = [3, 1, 2, 0];
 
 function update_loss_buttons(list)
@@ -41,13 +273,17 @@ function update_loss_buttons(list)
 function setup_loss_order(side)
 {
     const list = document.getElementById(side + "-loss-order");
+    list.replaceChildren();
 
     for (const unit of default_loss_order) {
         const item = document.createElement("li");
+        const row = document.createElement("div");
         const label = document.createElement("span");
         item.dataset.unit = unit;
+        row.className = "loss-row";
         label.textContent = unit_names[unit];
-        item.appendChild(label);
+        row.appendChild(label);
+        item.appendChild(row);
 
         for (const direction of ["up", "down"]) {
             const button = document.createElement("button");
@@ -66,7 +302,7 @@ function setup_loss_order(side)
                 const focus_button = button.disabled ? item.querySelector("button:enabled") : button;
                 focus_button.focus();
             });
-            item.appendChild(button);
+            row.appendChild(button);
         }
 
         list.appendChild(item);
@@ -105,23 +341,6 @@ function ordered_losses(army, count, loss_order)
     }
 
     return losses;
-}
-
-function show_units(a, d)
-{
-    var o = document.getElementById("output");
-
-    if (a.reduce(sum) == 0) {
-        o.innerHTML += "<br>Attacker: ELIMINATED\n";
-    } else {
-        o.innerHTML += "<br>Attacker: " + a[0] + " siege, " + a[1] + " archer, " + a[2] + " cavalry, " + a[3] + " footmen\n";
-    }
-
-    if (d.reduce(sum) == 0) {
-        o.innerHTML += "<br>Defender: ELIMINATED\n";
-    } else {
-        o.innerHTML += "<br>Defender: " + d[0] + " siege, " + d[1] + " archer, " + d[2] + " cavalry, " + d[3] + " footmen\n";
-    }
 }
 
 const ranks = [
@@ -188,26 +407,26 @@ function should_reroll(rank, attacker_dice, defender_dice, hits)
 
 function get_battle_inputs()
 {
-    const attacker = ["s1", "a1", "c1", "f1"].map(id => Number(document.getElementById(id).value));
-    const defender = ["s2", "a2", "c2", "f2"].map(id => Number(document.getElementById(id).value));
-    const output = document.getElementById("output");
+    const attacker = ["s1", "a1", "c1", "f1"].map(id => read_count(document.getElementById(id)));
+    const defender = ["s2", "a2", "c2", "f2"].map(id => read_count(document.getElementById(id)));
 
     if ([...attacker, ...defender].some(count => !Number.isSafeInteger(count) || count < 0)) {
-        output.innerHTML += "<br>Enter a nonnegative whole number for each unit count.\n";
+        show_error("Enter a nonnegative whole number for each unit count.");
         return null;
     }
 
     if (!attacker.some(Boolean) || !defender.some(Boolean)) {
-        output.innerHTML += "<br>Enter at least one unit for each side.\n";
+        show_error("Enter at least one unit for each side.");
         return null;
     }
 
     const castle = document.getElementById("defender-castle").checked;
     if (castle && attacker[0] === 0) {
-        output.innerHTML += "<br>An army needs at least one siege weapon to attack a castle.\n";
+        show_error("An army needs at least one siege weapon to attack a castle.");
         return null;
     }
 
+    show_error();
     return {
         attacker,
         defender,
@@ -216,22 +435,15 @@ function get_battle_inputs()
     };
 }
 
-function show_castle_mode(inputs, automatic_rerolls)
-{
-    if (inputs.castle) {
-        const mode = automatic_rerolls ? "Automatic" : "Manual";
-        document.getElementById("output").innerHTML += "<br>" + mode + " castle rerolls.\n";
-    }
-}
-
 // A manual battle pauses at any player decision that can change the result.
 function* run_battle(inputs, automatic_rerolls, show, manual_casualties = false)
 {
     const attacker = inputs.attacker.slice();
     const defender = inputs.defender.slice();
-    const output = document.getElementById("output");
+    let round = 0;
 
     while (true) {
+        round++;
         let reroll_available = inputs.castle;
 
         for (const rank of ranks) {
@@ -247,31 +459,23 @@ function* run_battle(inputs, automatic_rerolls, show, manual_casualties = false)
             }
 
             const attacker_dice = roll_dice(rank, attacker_count);
-            let defender_dice = roll_dice(rank, defender_count);
+            const defender_dice = roll_dice(rank, defender_count);
+            let rerolled_dice = null;
             let hits = rank_hits(rank, attacker_dice, defender_dice);
-
-            if (show) {
-                output.innerHTML += "<br><br>" + rank.label + "\n";
-                output.innerHTML += "<br>Attacker rolls: " + (attacker_dice.join(", ") || "none") + "\n";
-                output.innerHTML += "<br>Defender rolls: " + (defender_dice.join(", ") || "none") + "\n";
-            }
 
             if (reroll_available && defender_dice.length > 0) {
                 const use_reroll = automatic_rerolls
                     ? should_reroll(rank, attacker_dice, defender_dice, hits)
-                    : yield { type: "reroll", rank, attacker_dice, defender_dice, hits };
+                    : yield { type: "reroll", round, rank, attacker_dice, defender_dice, hits };
 
                 if (use_reroll) {
                     reroll_available = false;
-                    defender_dice = roll_dice(rank, defender_count);
-                    hits = rank_hits(rank, attacker_dice, defender_dice);
-
-                    if (show) {
-                        output.innerHTML += "<br>Castle reroll: " + defender_dice.join(", ") + "\n";
-                    }
+                    rerolled_dice = roll_dice(rank, defender_count);
+                    hits = rank_hits(rank, attacker_dice, rerolled_dice);
                 }
             }
 
+            const casualties = show ? {} : null;
             for (const [side, army, count] of [
                 ["attacker", attacker, hits.on_attacker],
                 ["defender", defender, hits.on_defender]
@@ -283,10 +487,13 @@ function* run_battle(inputs, automatic_rerolls, show, manual_casualties = false)
                 for (let unit = 0; unit < army.length; unit++) {
                     army[unit] -= losses[unit];
                 }
+                if (show) {
+                    casualties[side] = losses;
+                }
             }
 
             if (show) {
-                show_units(attacker, defender);
+                log_rank(round, rank, attacker_dice, defender_dice, rerolled_dice, casualties);
             }
 
             const attacker_left = attacker.some(Boolean);
@@ -299,14 +506,15 @@ function* run_battle(inputs, automatic_rerolls, show, manual_casualties = false)
     }
 }
 
-function choose_castle_reroll({ rank, attacker_dice, defender_dice, hits })
+function choose_castle_reroll({ round, rank, attacker_dice, defender_dice, hits })
 {
     const dialog = document.getElementById("castle-reroll-dialog");
-    document.getElementById("castle-reroll-rank").textContent = rank.label;
+    const hit_label = count => count + (count === 1 ? " hit" : " hits");
+    document.getElementById("castle-reroll-rank").textContent = "Round " + round + " · " + rank.label;
     document.getElementById("castle-reroll-attacker").textContent =
-        "Attacker rolls " + (attacker_dice.join(", ") || "none") + " (" + hits.on_defender + " hits)";
+        "Attacker rolls " + (attacker_dice.join(", ") || "none") + " (" + hit_label(hits.on_defender) + ")";
     document.getElementById("castle-reroll-defender").textContent =
-        "Defender rolls " + defender_dice.join(", ") + " (" + hits.on_attacker + " hits)";
+        "Defender rolls " + defender_dice.join(", ") + " (" + hit_label(hits.on_attacker) + ")";
 
     dialog.returnValue = "";
     return new Promise(finish => {
@@ -371,16 +579,6 @@ function choose_casualties({ side, army, count, losses })
     });
 }
 
-function show_battle_outcome(result)
-{
-    const outcomes = {
-        attacker: "The attacker takes the territory.",
-        defender: "The defender holds the territory.",
-        draw: "Both armies are eliminated. The territory is unclaimed and any crowns return to the reserve."
-    };
-    document.getElementById("output").innerHTML += "<br><br>" + outcomes[result.winner] + "\n";
-}
-
 function predict()
 {
     const inputs = get_battle_inputs();
@@ -390,17 +588,14 @@ function predict()
 
     const trials = 1000;
     const outcomes = { attacker: 0, defender: 0, draw: 0 };
-    show_castle_mode(inputs, true);
 
     for (let trial = 0; trial < trials; trial++) {
         const result = run_battle(inputs, true, false).next().value;
         outcomes[result.winner]++;
     }
 
-    document.getElementById("output").innerHTML +=
-        "<br>Chance of successful attack: " + (100 * outcomes.attacker / trials) + "%\n" +
-        "<br>Chance of successful defense: " + (100 * outcomes.defender / trials) + "%\n" +
-        "<br>Chance both armies are eliminated: " + (100 * outcomes.draw / trials) + "%\n";
+    start_battle_log(inputs, true, true, false);
+    show_prediction(outcomes, trials);
     return false;
 }
 
@@ -414,10 +609,10 @@ async function resolve()
     const button = document.getElementById("resolve-button");
     const automatic_rerolls = document.getElementById("auto-castle-rerolls").checked;
     const manual_casualties = document.getElementById("manual-casualties").checked;
-    show_castle_mode(inputs, automatic_rerolls);
     button.disabled = true;
 
     try {
+        start_battle_log(inputs, false, automatic_rerolls, manual_casualties);
         const battle = run_battle(inputs, automatic_rerolls, true, manual_casualties);
         let step = battle.next();
         while (!step.done) {
@@ -429,70 +624,339 @@ async function resolve()
         show_battle_outcome(step.value);
     } finally {
         button.disabled = false;
-        button.focus();
     }
+}
+
+function add_element(parent, tag, text = "", class_name = "")
+{
+    const element = document.createElement(tag);
+    element.textContent = text;
+    element.className = class_name;
+    parent.appendChild(element);
+    return element;
+}
+
+function select_tab(name, focus = false)
+{
+    const selected = document.getElementById(name + "-tab");
+    for (const tab of document.querySelectorAll(".tab")) {
+        const active = tab === selected;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+        document.getElementById(tab.getAttribute("aria-controls")).hidden = !active;
+    }
+    if (focus) {
+        selected.focus();
+    }
+}
+
+function setup_tabs()
+{
+    const tabs = Array.from(document.querySelectorAll(".tab"));
+    tabs.forEach((tab, index) => {
+        const activate = target => select_tab(target.id.slice(0, -4), true);
+        tab.addEventListener("click", () => activate(tab));
+        tab.addEventListener("keydown", event => {
+            const next = {
+                ArrowLeft: (index + tabs.length - 1) % tabs.length,
+                ArrowRight: (index + 1) % tabs.length,
+                Home: 0,
+                End: tabs.length - 1
+            }[event.key];
+            if (next !== undefined) {
+                event.preventDefault();
+                activate(tabs[next]);
+            }
+        });
+    });
+}
+
+function show_error(message = "")
+{
+    const error = document.getElementById("form-error");
+    error.textContent = message;
+    error.hidden = !message;
+    if (message) {
+        select_tab("armies");
+    }
+}
+
+function read_count(input)
+{
+    return input.validity.badInput ? NaN : Number(input.value);
+}
+
+function update_army_total(side)
+{
+    const unit_inputs = document.getElementById(side + "-units").querySelectorAll('input[type="number"]');
+    const total = Array.from(unit_inputs, read_count)
+        .filter(count => Number.isSafeInteger(count) && count >= 0)
+        .reduce(sum, 0);
+    document.getElementById(side + "-total").textContent = total + (total === 1 ? " unit" : " units");
+}
+
+function setup_army_controls(side, suffix)
+{
+    const list = document.getElementById(side + "-units");
+    const limits = [4, 12, 12, 35];
+    const prefixes = ["s", "a", "c", "f"];
+
+    for (const unit of default_loss_order) {
+        const name = unit_names[unit];
+        const row = add_element(list, "div", "", "unit-row");
+        const label = add_element(row, "label", name, "unit-label");
+        const controls = add_element(row, "div", "", "unit-controls");
+        const slider = add_element(controls, "input");
+        const stepper = add_element(controls, "div", "", "stepper");
+        const less = add_element(stepper, "button", "−");
+        const number = add_element(stepper, "input");
+        const more = add_element(stepper, "button", "+");
+
+        number.id = prefixes[unit] + suffix;
+        number.type = "number";
+        number.inputMode = "numeric";
+        number.min = 0;
+        number.step = 1;
+        number.defaultValue = 0;
+        label.htmlFor = number.id;
+
+        slider.type = "range";
+        slider.min = 0;
+        slider.max = limits[unit];
+        slider.step = 1;
+        slider.defaultValue = 0;
+        slider.dataset.defaultMax = limits[unit];
+        slider.setAttribute("aria-label", name + " slider");
+
+        function sync_from_number() {
+            const count = read_count(number);
+            if (Number.isSafeInteger(count) && count >= 0) {
+                slider.max = Math.max(Number(slider.max), count);
+                slider.value = count;
+            }
+            update_army_total(side);
+            show_error();
+        }
+
+        slider.addEventListener("input", () => {
+            number.value = slider.value;
+            update_army_total(side);
+            show_error();
+        });
+        number.addEventListener("input", sync_from_number);
+
+        for (const [button, step, action] of [[less, -1, "Decrease"], [more, 1, "Increase"]]) {
+            button.type = "button";
+            button.setAttribute("aria-label", action + " " + side + " " + name.toLowerCase());
+            button.addEventListener("click", () => {
+                const count = read_count(number);
+                const next = Number.isSafeInteger(count) ? Math.max(0, count + step) : 0;
+                number.value = Number.isSafeInteger(next) ? next : count;
+                sync_from_number();
+            });
+        }
+    }
+}
+
+function describe_army(army)
+{
+    return default_loss_order
+        .filter(unit => army[unit] > 0)
+        .map(unit => army[unit] + " " + (army[unit] === 1 ? singular_unit_names[unit] : unit_names[unit].toLowerCase()))
+        .join(", ") || "None";
+}
+
+function start_battle_log(inputs, is_prediction, automatic_rerolls, manual_casualties)
+{
+    document.getElementById("log-heading").textContent = is_prediction ? "Prediction details" : "Battle log";
+    const output = document.getElementById("output");
+    output.replaceChildren();
+    const setup = add_element(output, "div", "", "log-setup");
+    add_element(setup, "p", "Attacker starts with " + describe_army(inputs.attacker) + ".");
+    add_element(setup, "p", "Defender starts with " + describe_army(inputs.defender) + ".");
+    if (inputs.castle) {
+        add_element(setup, "p", automatic_rerolls ? "Castle rerolls are automatic." : "The defender chooses when to use castle rerolls.");
+    }
+    if (manual_casualties) {
+        add_element(setup, "p", "Each side chooses its casualties when there is a choice.");
+    } else {
+        for (const [side, name] of [["attacker", "Attacker"], ["defender", "Defender"]]) {
+            const priority = inputs.loss_orders[side].map(unit => unit_names[unit]).join(" → ");
+            add_element(setup, "p", name + " casualty order: " + priority + ".");
+        }
+    }
+}
+
+function log_rank(round, rank, attacker_dice, defender_dice, rerolled_dice, casualties)
+{
+    const log = document.getElementById("output");
+    let group = log.lastElementChild;
+    if (group.dataset.round !== String(round)) {
+        group = add_element(log, "section", "", "log-round");
+        group.dataset.round = round;
+        add_element(group, "h3", "Round " + round);
+    }
+
+    const entry = add_element(group, "article");
+    add_element(entry, "h4", rank.label);
+    add_element(entry, "p", "Attacker rolls " + (attacker_dice.join(", ") || "no dice"), "dice");
+    add_element(entry, "p", "Defender rolls " + (defender_dice.join(", ") || "no dice"), "dice");
+    if (rerolled_dice) {
+        add_element(entry, "p", "Castle reroll: " + rerolled_dice.join(", "), "dice");
+    }
+    add_element(entry, "p", "Attacker losses: " + describe_army(casualties.attacker), "log-casualties");
+    add_element(entry, "p", "Defender losses: " + describe_army(casualties.defender), "log-casualties");
+}
+
+function replace_summary(title)
+{
+    document.getElementById("result-title").textContent = title;
+    document.getElementById("clear-results").hidden = false;
+    const summary = document.getElementById("result-summary");
+    summary.replaceChildren();
+    return summary;
+}
+
+function show_prediction(outcomes, trials)
+{
+    const summary = replace_summary("Battle odds");
+    add_element(summary, "p", "Estimated from " + trials.toLocaleString() + " simulated battles.", "supporting");
+    const bar = add_element(summary, "div", "", "outcome-bar");
+    bar.setAttribute("aria-hidden", "true");
+    const grid = add_element(summary, "div", "", "outcome-grid");
+
+    for (const [outcome, label] of [["attacker", "Attacker wins"], ["defender", "Defender wins"], ["draw", "Both eliminated"]]) {
+        const chance = 100 * outcomes[outcome] / trials;
+        const segment = add_element(bar, "span", "", outcome + "-card");
+        segment.style.width = chance + "%";
+        const metric = add_element(grid, "div", "", "outcome " + outcome + "-card");
+        add_element(metric, "span", label);
+        add_element(metric, "strong", chance.toFixed(1) + "%");
+    }
+    select_tab("results", true);
+}
+
+function show_battle_outcome(result)
+{
+    const titles = { attacker: "Attacker wins", defender: "Defender wins", draw: "Both armies eliminated" };
+    const outcomes = {
+        attacker: "The attacker takes the territory.",
+        defender: "The defender holds the territory.",
+        draw: "The territory is unclaimed and any crowns return to the reserve."
+    };
+    const summary = replace_summary(titles[result.winner]);
+    add_element(summary, "p", outcomes[result.winner], "supporting");
+    const armies = add_element(summary, "div", "", "result-armies");
+    for (const [side, name] of [["attacker", "Attacker"], ["defender", "Defender"]]) {
+        const survivors = add_element(armies, "div", "", "survivors " + side + "-card");
+        add_element(survivors, "h3", name + " survivors");
+        add_element(survivors, "p", describe_army(result[side]));
+    }
+    select_tab("results", true);
 }
 
 function wipe()
 {
-    var o = document.getElementById("output");
-
-    o.innerHTML = "";
+    document.getElementById("result-title").textContent = "Results";
+    document.getElementById("log-heading").textContent = "Battle log";
+    document.getElementById("clear-results").hidden = true;
+    const summary = document.getElementById("result-summary");
+    const log = document.getElementById("output");
+    summary.replaceChildren();
+    log.replaceChildren();
+    add_element(summary, "p", "Predict odds or resolve a battle to see the results.", "empty");
+    add_element(log, "p", "Resolve a battle to see the dice and losses for each rank.", "empty");
 }
-
 </script>
 
-<form id="form" onsubmit="return predict();">
-<table>
-<th></th>
-<th>Attacker</th>
-<th>Defender</th>
-</tr>
-<tr>
-<td>Siege Weapons:</td>
-<td><input type="text" value="0" id="s1"></td>
-<td><input type="text" value="0" id="s2"></td>
-</tr>
-<tr>
-<td>Archers:</td>
-<td><input type="text" value="0" id="a1"></td>
-<td><input type="text" value="0" id="a2"></td>
-</tr>
-<tr>
-<td>Cavalry:</td>
-<td><input type="text" value="0" id="c1"></td>
-<td><input type="text" value="0" id="c2"></td>
-</tr>
-<tr>
-<td>Footmen:</td>
-<td><input type="text" value="0" id="f1"></td>
-<td><input type="text" value="0" id="f2"></td>
-</tr>
-</table>
-<p>
-    <label><input type="checkbox" id="defender-castle"> Defender has a castle</label>
-</p>
-<p>
-    <label><input type="checkbox" id="auto-castle-rerolls" aria-describedby="castle-note" disabled> Use automatic castle rerolls in Resolve</label>
-    <br><small id="castle-note">Predict uses automatic rerolls. The defender spends a reroll when it improves their expected hits dealt minus hits taken for the current rank.</small>
-</p>
-<p id="loss-order-note">Units at the top of each list are lost first.</p>
-<p><label><input type="checkbox" id="manual-casualties"> Choose each side’s casualties during Resolve</label></p>
-<div class="loss-orders">
-    <fieldset aria-describedby="loss-order-note">
-        <legend>Attacker casualty order</legend>
-        <ol id="attacker-loss-order"></ol>
-    </fieldset>
-    <fieldset aria-describedby="loss-order-note">
-        <legend>Defender casualty order</legend>
-        <ol id="defender-loss-order"></ol>
-    </fieldset>
-</div>
-<button type="submit">Predict</button>
-<button type="button" id="resolve-button" onclick="resolve();">Resolve</button>
-<button type="button" onclick="wipe();">Clear</button>
-<button type="reset">Reset</button>
-</form>
+<main class="shell">
+    <header class="masthead">
+        <p>Battle simulator</p>
+        <h1>Risk: Europe</h1>
+    </header>
+    <div class="workspace">
+        <div class="tabs" role="tablist" aria-label="Battle simulator">
+            <button type="button" class="tab" role="tab" id="armies-tab" aria-controls="armies-panel" aria-selected="true">Armies</button>
+            <button type="button" class="tab" role="tab" id="casualties-tab" aria-controls="casualties-panel" aria-selected="false" tabindex="-1">Casualties</button>
+            <button type="button" class="tab" role="tab" id="results-tab" aria-controls="results-panel" aria-selected="false" tabindex="-1">Results</button>
+            <button type="button" class="tab" role="tab" id="log-tab" aria-controls="log-panel" aria-selected="false" tabindex="-1">Battle log</button>
+        </div>
+
+        <form id="form" novalidate>
+            <section class="panel" id="armies-panel" role="tabpanel" aria-labelledby="armies-tab" tabindex="0">
+                <header class="panel-heading">
+                    <h2>Set up the battle</h2>
+                    <p class="supporting">Drag the sliders, tap + or −, or enter an exact unit count.</p>
+                </header>
+                <div class="army-grid">
+                    <fieldset class="army-card attacker-card">
+                        <legend class="sr-only">Attacker</legend>
+                        <div class="army-heading">
+                            <h3 aria-hidden="true">Attacker</h3>
+                            <output id="attacker-total">0 units</output>
+                        </div>
+                        <div class="unit-list" id="attacker-units"></div>
+                    </fieldset>
+                    <fieldset class="army-card defender-card">
+                        <legend class="sr-only">Defender</legend>
+                        <div class="army-heading">
+                            <h3 aria-hidden="true">Defender</h3>
+                            <output id="defender-total">0 units</output>
+                        </div>
+                        <div class="unit-list" id="defender-units"></div>
+                    </fieldset>
+                </div>
+                <div class="combat-options">
+                    <label class="check"><input type="checkbox" id="defender-castle"> Defender has a castle</label>
+                    <label class="check"><input type="checkbox" id="auto-castle-rerolls" aria-describedby="castle-note" disabled> Use automatic castle rerolls in Resolve</label>
+                    <p class="supporting castle-note" id="castle-note">Predict uses automatic rerolls. A reroll is spent when it improves the defender’s expected net hits for the rank.</p>
+                </div>
+            </section>
+
+            <section class="panel" id="casualties-panel" role="tabpanel" aria-labelledby="casualties-tab" tabindex="0" hidden>
+                <header class="panel-heading">
+                    <h2>Casualty order</h2>
+                    <p class="supporting" id="loss-order-note">Use Up and Down to set the order. Units at the top are lost first.</p>
+                </header>
+                <div class="loss-orders">
+                    <fieldset class="loss-card attacker-card" aria-describedby="loss-order-note">
+                        <legend class="sr-only">Attacker casualty order</legend>
+                        <div class="loss-heading"><h3 aria-hidden="true">Attacker</h3></div>
+                        <ol id="attacker-loss-order"></ol>
+                    </fieldset>
+                    <fieldset class="loss-card defender-card" aria-describedby="loss-order-note">
+                        <legend class="sr-only">Defender casualty order</legend>
+                        <div class="loss-heading"><h3 aria-hidden="true">Defender</h3></div>
+                        <ol id="defender-loss-order"></ol>
+                    </fieldset>
+                </div>
+                <label class="check"><input type="checkbox" id="manual-casualties"> Choose each side’s casualties during Resolve</label>
+            </section>
+
+            <section class="panel" id="results-panel" role="tabpanel" aria-labelledby="results-tab" tabindex="0" hidden>
+                <div class="result-heading">
+                    <h2 id="result-title">Results</h2>
+                    <button type="button" class="button quiet" id="clear-results" hidden>Clear results</button>
+                </div>
+                <div id="result-summary"></div>
+            </section>
+
+            <section class="panel" id="log-panel" role="tabpanel" aria-labelledby="log-tab" tabindex="0" hidden>
+                <header class="panel-heading"><h2 id="log-heading">Battle log</h2></header>
+                <div id="output"></div>
+            </section>
+
+            <footer class="action-bar">
+                <p id="form-error" class="form-error" role="alert" hidden></p>
+                <div class="actions">
+                    <button type="submit" class="button primary">Predict odds</button>
+                    <button type="button" class="button" id="resolve-button">Resolve battle</button>
+                    <button type="reset" class="button quiet">Reset</button>
+                </div>
+            </footer>
+        </form>
+    </div>
+</main>
 
 <dialog id="castle-reroll-dialog" aria-labelledby="castle-reroll-title" aria-describedby="castle-reroll-rank castle-reroll-attacker castle-reroll-defender">
     <form method="dialog">
@@ -500,8 +964,10 @@ function wipe()
         <p id="castle-reroll-rank"></p>
         <p id="castle-reroll-attacker"></p>
         <p id="castle-reroll-defender"></p>
-        <button value="keep" autofocus>Keep roll</button>
-        <button value="reroll">Reroll defender dice</button>
+        <div class="dialog-actions">
+            <button value="keep" autofocus>Keep roll</button>
+            <button value="reroll" class="primary">Reroll defender dice</button>
+        </div>
     </form>
 </dialog>
 
@@ -511,30 +977,53 @@ function wipe()
         <p id="casualty-instruction"></p>
         <div id="casualty-choices"></div>
         <p id="casualty-error" role="alert"></p>
-        <button value="manual">Remove selected units</button>
-        <button value="ordered" formnovalidate>Use casualty order</button>
+        <div class="dialog-actions">
+            <button value="manual" class="primary">Remove selected units</button>
+            <button value="ordered" formnovalidate>Use casualty order</button>
+        </div>
     </form>
 </dialog>
 
-<div id="output"></div>
-
 <script>
+setup_tabs();
+setup_army_controls("attacker", 1);
+setup_army_controls("defender", 2);
 setup_loss_order("attacker");
 setup_loss_order("defender");
+wipe();
 
 const defender_castle = document.getElementById("defender-castle");
 const auto_castle_rerolls = document.getElementById("auto-castle-rerolls");
 defender_castle.addEventListener("change", () => {
     auto_castle_rerolls.disabled = !defender_castle.checked;
+    show_error();
 });
 auto_castle_rerolls.disabled = !defender_castle.checked;
 
-document.getElementById("form").addEventListener("reset", () => {
+const form = document.getElementById("form");
+form.addEventListener("submit", event => {
+    event.preventDefault();
+    predict();
+});
+form.addEventListener("reset", () => {
     wipe();
+    show_error();
     setup_loss_order("attacker");
     setup_loss_order("defender");
-    auto_castle_rerolls.disabled = true;
+    select_tab("armies", true);
+    requestAnimationFrame(() => {
+        auto_castle_rerolls.disabled = !defender_castle.checked;
+        for (const slider of document.querySelectorAll('.unit-controls input[type="range"]')) {
+            slider.max = slider.dataset.defaultMax;
+        }
+        update_army_total("attacker");
+        update_army_total("defender");
+    });
+});
+document.getElementById("resolve-button").addEventListener("click", resolve);
+document.getElementById("clear-results").addEventListener("click", () => {
+    wipe();
+    document.getElementById("results-tab").focus();
 });
 </script>
-
 </body></html>
