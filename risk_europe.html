@@ -3,48 +3,92 @@
 <html><head>
 <title>Risk: Europe</title>
 <meta http-equiv="content-type" content="text/html; charset=utf-8">
+<style>
+.loss-orders {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin: 0.75rem 0;
+}
+.loss-orders li {
+    margin: 0.25rem 0;
+}
+.loss-orders li span {
+    display: inline-block;
+    min-width: 8em;
+}
+.loss-orders button + button {
+    margin-left: 0.25rem;
+}
+</style>
 </head>
 <body>Risk: Europe<br>
 Combat Resolver<br><br>
 
 <script>
 
-// Returns a random number between 1 and 6
+const unit_names = ["Siege Weapons", "Archers", "Cavalry", "Footmen"];
+const default_loss_order = [3, 1, 2, 0];
+
+function update_loss_buttons(list)
+{
+    for (const item of list.children) {
+        item.querySelector(".move-up").disabled = !item.previousElementSibling;
+        item.querySelector(".move-down").disabled = !item.nextElementSibling;
+    }
+}
+
+function setup_loss_order(side)
+{
+    const list = document.getElementById(side + "-loss-order");
+
+    for (const unit of default_loss_order) {
+        const item = document.createElement("li");
+        const label = document.createElement("span");
+        item.dataset.unit = unit;
+        label.textContent = unit_names[unit];
+        item.appendChild(label);
+
+        for (const direction of ["up", "down"]) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "move-" + direction;
+            button.textContent = direction === "up" ? "Up" : "Down";
+            button.setAttribute("aria-label", "Move " + unit_names[unit] + " " + direction);
+            button.addEventListener("click", function() {
+                if (direction === "up") {
+                    list.insertBefore(item, item.previousElementSibling);
+                } else {
+                    list.insertBefore(item.nextElementSibling, item);
+                }
+
+                update_loss_buttons(list);
+                const focus_button = button.disabled ? item.querySelector("button:enabled") : button;
+                focus_button.focus();
+            });
+            item.appendChild(button);
+        }
+
+        list.appendChild(item);
+    }
+
+    update_loss_buttons(list);
+}
+
+function get_loss_orders()
+{
+    const attacker = document.getElementById("attacker-loss-order");
+    const defender = document.getElementById("defender-loss-order");
+
+    return {
+        attacker: Array.from(attacker.children, item => Number(item.dataset.unit)),
+        defender: Array.from(defender.children, item => Number(item.dataset.unit))
+    };
+}
+
 function roll()
 {
     return Math.floor(Math.random() * 6) + 1;
-}
-
-// Rolls a die 'count' times and returns the number of dice with value >= 'minimum'
-function rolls(count, minimum, player)
-{
-    var hits = 0;
-    var o = document.getElementById("output");
-
-    if (count == 0) {
-        return 0;
-    }
-
-    if (player !== undefined) {
-        o.innerHTML += "<br>" + player + " rolls ";
-    }
-
-    for (var i = 0; i < count; i++) {
-        var r = roll();
-
-        if (player !== undefined) {
-            o.innerHTML += r + " ";
-        }
-
-        if (r >= minimum) {
-            hits++;
-        }
-    }
-
-    if (player !== undefined) {
-        o.innerHTML += " and gets " + hits + " hits\n";
-    }
-    return hits;
 }
 
 function sum(x, y)
@@ -52,45 +96,15 @@ function sum(x, y)
     return x + y;
 }
 
-// Removes 'count' of the lowest-value units from player 'p'
-// Returns true if the army is eliminated
-function remove(p, count)
+function ordered_losses(army, count, loss_order)
 {
-    if (count >= p.reduce(sum)) {
-        p[0] = 0;
-        p[1] = 0;
-        p[2] = 0;
-        p[3] = 0;
-
-        return true;
+    const losses = [0, 0, 0, 0];
+    for (const unit of loss_order) {
+        losses[unit] = Math.min(count, army[unit]);
+        count -= losses[unit];
     }
 
-    while (count) {
-        count--;
-
-        // Sacrifice Footmen first
-        if (p[3]) {
-            p[3]--;
-            continue;
-        }
-
-        // Then Archers
-        if (p[1]) {
-            p[1]--;
-            continue;
-        }
-
-        // Then Cavalry
-        if (p[2]) {
-            p[2]--;
-            continue;
-        }
-
-        // And finally Siege Weapons
-        p[0]--;
-    }
-
-    return false;
+    return losses;
 }
 
 function show_units(a, d)
@@ -110,262 +124,313 @@ function show_units(a, d)
     }
 }
 
-// For Ranks 1-3, eliminates units from both sides
-// Returns true is one or both armies are eliminated
-function do_hits(a, hits_on_attacker, d, hits_on_defender)
+const ranks = [
+    { label: "Rank 1 - Siege Weapons", unit: 0, dice: 2, minimum: 3 },
+    { label: "Rank 2 - Archers", unit: 1, dice: 1, minimum: 5 },
+    { label: "Rank 3 - Cavalry", unit: 2, dice: 1, minimum: 3 },
+    { label: "Rank 4 - General Attack" }
+];
+
+function roll_dice(rank, count)
 {
-    var done = false;
-
-    if (remove(a, hits_on_attacker)) {
-        done = true;
-    }
-
-    if (remove(d, hits_on_defender)) {
-        done = true;
-    }
-
-    return done;
+    const dice = Array.from({ length: count }, roll);
+    return rank.minimum ? dice : dice.sort((first, second) => second - first);
 }
 
-// Performs Rank 1 attack
-// Returns true is one or both armies are eliminated
-function rank1(a, d, show)
+function rank_hits(rank, attacker_dice, defender_dice)
 {
-    var hits_on_defender, hits_on_attacker, done;
-
-    if (!a[0] && !d[0]) {
-        return false;
+    if (rank.minimum) {
+        return {
+            on_attacker: defender_dice.filter(die => die >= rank.minimum).length,
+            on_defender: attacker_dice.filter(die => die >= rank.minimum).length
+        };
     }
 
-    if (show) {
-        var o = document.getElementById("output");
-        o.innerHTML += "<br><br>Rank 1 -- Siege Weapons\n";
+    let on_attacker = 0;
+    let on_defender = 0;
+    const pairs = Math.min(attacker_dice.length, defender_dice.length);
 
-        hits_on_defender = rolls(2 * a[0], 3, "Attacker");
-        hits_on_attacker = rolls(2 * d[0], 3, "Defender");
-
-        done = do_hits(a, hits_on_attacker, d, hits_on_defender);
-        show_units(a, d);
-    } else {
-        hits_on_defender = rolls(2 * a[0], 3);
-        hits_on_attacker = rolls(2 * d[0], 3);
-
-        done = do_hits(a, hits_on_attacker, d, hits_on_defender);
-    }
-
-    return done;
-}
-
-// Performs Rank 2 attack
-// Returns true is one or both armies are eliminated
-function rank2(a, d, show)
-{
-    var hits_on_defender, hits_on_attacker, done;
-
-    if (!a[1] && !d[1]) {
-        return false;
-    }
-
-    if (show) {
-        var o = document.getElementById("output");
-        o.innerHTML += "<br><br>Rank 2 -- Archers\n";
-
-        hits_on_defender = rolls(a[1], 5, "Attacker");
-        hits_on_attacker = rolls(d[1], 5, "Defender");
-
-        done = do_hits(a, hits_on_attacker, d, hits_on_defender);
-        show_units(a, d);
-    } else {
-        hits_on_defender = rolls(a[1], 5);
-        hits_on_attacker = rolls(d[1], 5);
-
-        done = do_hits(a, hits_on_attacker, d, hits_on_defender);
-    }
-
-    return done;
-}
-
-// Performs Rank 3 attack
-// Returns true is one or both armies are eliminated
-function rank3(a, d, show)
-{
-    var hits_on_defender, hits_on_attacker, done;
-
-    if (!a[2] && !d[2]) {
-        return false;
-    }
-
-    if (show) {
-        var o = document.getElementById("output");
-        o.innerHTML += "<br><br>Rank 3 -- Cavalry\n";
-
-        hits_on_defender = rolls(a[2], 3, "Attacker");
-        hits_on_attacker = rolls(d[2], 3, "Defender");
-
-        done = do_hits(a, hits_on_attacker, d, hits_on_defender);
-        show_units(a, d);
-    } else {
-        hits_on_defender = rolls(a[2], 3);
-        hits_on_attacker = rolls(d[2], 3);
-
-        done = do_hits(a, hits_on_attacker, d, hits_on_defender);
-    }
-
-    return done;
-}
-
-// Performs Rank 4 attack
-// Returns true is one or both armies are eliminated
-function rank4(a, d, show)
-{
-    var a_count = a.reduce(sum);
-    var d_count = d.reduce(sum);
-    var a_rolls = [];
-    var d_rolls = [];
-    var done;
-
-    if (a_count >= 3) {
-        a_rolls = [roll(), roll(), roll()];
-    } else if (a_count == 2) {
-        a_rolls = [roll(), roll()];
-    } else {
-        a_rolls = [roll()];
-    }
-
-    if (d_count >= 2) {
-        d_rolls = [roll(), roll()];
-    } else {
-        d_rolls = [roll()];
-    }
-
-    a_rolls.sort(function(a, b) {return b - a});
-    d_rolls.sort(function(a, b) {return b - a});
-
-    if (show) {
-        var o = document.getElementById("output");
-        o.innerHTML += "<br><br>Rank 4 - All Units\n";
-        o.innerHTML += "<br>Attacker rolls: " + a_rolls + "\n"
-        o.innerHTML += "<br>Defender rolls: " + d_rolls + "\n"
-    }
-
-    if (d_rolls[0] >= a_rolls[0]) {
-        done = remove(a, 1);
-    } else {
-        done = remove(d, 1);
-    }
-    if (done) {
-        if (show) {
-            show_units(a, d)
+    for (let pair = 0; pair < pairs; pair++) {
+        if (defender_dice[pair] >= attacker_dice[pair]) {
+            on_attacker++;
+        } else {
+            on_defender++;
         }
-        return true;
     }
 
-    if (d_rolls[1] >= a_rolls[1]) {
-        done = remove(a, 1);
-    } else {
-        done = remove(d, 1);
-    }
-    if (done) {
-        if (show) {
-            show_units(a, d)
-        }
-        return true;
-    }
-
-    if (show) {
-        show_units(a, d)
-    }
-    return false;
+    return { on_attacker, on_defender };
 }
 
+function should_reroll(rank, attacker_dice, defender_dice, hits)
+{
+    if (rank.minimum) {
+        // The attacker's hits stay fixed. Compare the defender's hits to the reroll mean.
+        return 6 * hits.on_attacker < defender_dice.length * (7 - rank.minimum);
+    }
+
+    // The General Attack uses one or two defender dice, so enumerate every reroll.
+    const second_die_outcomes = defender_dice.length === 2 ? 6 : 1;
+    let total_net_hits = 0;
+
+    for (let first = 1; first <= 6; first++) {
+        for (let second = 1; second <= second_die_outcomes; second++) {
+            const new_dice = defender_dice.length === 2
+                ? [Math.max(first, second), Math.min(first, second)]
+                : [first];
+            const new_hits = rank_hits(rank, attacker_dice, new_dice);
+            total_net_hits += new_hits.on_attacker - new_hits.on_defender;
+        }
+    }
+
+    const current_net_hits = hits.on_attacker - hits.on_defender;
+    return total_net_hits > current_net_hits * 6 * second_die_outcomes;
+}
+
+function get_battle_inputs()
+{
+    const attacker = ["s1", "a1", "c1", "f1"].map(id => Number(document.getElementById(id).value));
+    const defender = ["s2", "a2", "c2", "f2"].map(id => Number(document.getElementById(id).value));
+    const output = document.getElementById("output");
+
+    if ([...attacker, ...defender].some(count => !Number.isSafeInteger(count) || count < 0)) {
+        output.innerHTML += "<br>Enter a nonnegative whole number for each unit count.\n";
+        return null;
+    }
+
+    if (!attacker.some(Boolean) || !defender.some(Boolean)) {
+        output.innerHTML += "<br>Enter at least one unit for each side.\n";
+        return null;
+    }
+
+    const castle = document.getElementById("defender-castle").checked;
+    if (castle && attacker[0] === 0) {
+        output.innerHTML += "<br>An army needs at least one siege weapon to attack a castle.\n";
+        return null;
+    }
+
+    return {
+        attacker,
+        defender,
+        loss_orders: get_loss_orders(),
+        castle
+    };
+}
+
+function show_castle_mode(inputs, automatic_rerolls)
+{
+    if (inputs.castle) {
+        const mode = automatic_rerolls ? "Automatic" : "Manual";
+        document.getElementById("output").innerHTML += "<br>" + mode + " castle rerolls.\n";
+    }
+}
+
+// A manual battle pauses at any player decision that can change the result.
+function* run_battle(inputs, automatic_rerolls, show, manual_casualties = false)
+{
+    const attacker = inputs.attacker.slice();
+    const defender = inputs.defender.slice();
+    const output = document.getElementById("output");
+
+    while (true) {
+        let reroll_available = inputs.castle;
+
+        for (const rank of ranks) {
+            const attacker_count = rank.minimum
+                ? attacker[rank.unit] * rank.dice
+                : Math.min(attacker.reduce(sum), 3);
+            const defender_count = rank.minimum
+                ? defender[rank.unit] * rank.dice
+                : Math.min(defender.reduce(sum), 2);
+
+            if (attacker_count === 0 && defender_count === 0) {
+                continue;
+            }
+
+            const attacker_dice = roll_dice(rank, attacker_count);
+            let defender_dice = roll_dice(rank, defender_count);
+            let hits = rank_hits(rank, attacker_dice, defender_dice);
+
+            if (show) {
+                output.innerHTML += "<br><br>" + rank.label + "\n";
+                output.innerHTML += "<br>Attacker rolls: " + (attacker_dice.join(", ") || "none") + "\n";
+                output.innerHTML += "<br>Defender rolls: " + (defender_dice.join(", ") || "none") + "\n";
+            }
+
+            if (reroll_available && defender_dice.length > 0) {
+                const use_reroll = automatic_rerolls
+                    ? should_reroll(rank, attacker_dice, defender_dice, hits)
+                    : yield { type: "reroll", rank, attacker_dice, defender_dice, hits };
+
+                if (use_reroll) {
+                    reroll_available = false;
+                    defender_dice = roll_dice(rank, defender_count);
+                    hits = rank_hits(rank, attacker_dice, defender_dice);
+
+                    if (show) {
+                        output.innerHTML += "<br>Castle reroll: " + defender_dice.join(", ") + "\n";
+                    }
+                }
+            }
+
+            for (const [side, army, count] of [
+                ["attacker", attacker, hits.on_attacker],
+                ["defender", defender, hits.on_defender]
+            ]) {
+                let losses = ordered_losses(army, count, inputs.loss_orders[side]);
+                if (manual_casualties && count > 0 && count < army.reduce(sum) && army.filter(Boolean).length > 1) {
+                    losses = yield { type: "casualties", side, army: army.slice(), count, losses };
+                }
+                for (let unit = 0; unit < army.length; unit++) {
+                    army[unit] -= losses[unit];
+                }
+            }
+
+            if (show) {
+                show_units(attacker, defender);
+            }
+
+            const attacker_left = attacker.some(Boolean);
+            const defender_left = defender.some(Boolean);
+            if (!attacker_left || !defender_left) {
+                const winner = attacker_left ? "attacker" : defender_left ? "defender" : "draw";
+                return { winner, attacker, defender };
+            }
+        }
+    }
+}
+
+function choose_castle_reroll({ rank, attacker_dice, defender_dice, hits })
+{
+    const dialog = document.getElementById("castle-reroll-dialog");
+    document.getElementById("castle-reroll-rank").textContent = rank.label;
+    document.getElementById("castle-reroll-attacker").textContent =
+        "Attacker rolls " + (attacker_dice.join(", ") || "none") + " (" + hits.on_defender + " hits)";
+    document.getElementById("castle-reroll-defender").textContent =
+        "Defender rolls " + defender_dice.join(", ") + " (" + hits.on_attacker + " hits)";
+
+    dialog.returnValue = "";
+    return new Promise(finish => {
+        dialog.addEventListener("close", () => finish(dialog.returnValue === "reroll"), { once: true });
+        dialog.showModal();
+    });
+}
+
+function choose_casualties({ side, army, count, losses })
+{
+    const dialog = document.getElementById("casualty-dialog");
+    const form = document.getElementById("casualty-form");
+    const rows = document.getElementById("casualty-choices");
+    const error = document.getElementById("casualty-error");
+    const side_name = side === "attacker" ? "Attacker" : "Defender";
+    document.getElementById("casualty-title").textContent = side_name + " casualties";
+    document.getElementById("casualty-instruction").textContent =
+        "Choose " + count + (count === 1 ? " unit to remove." : " units to remove.");
+    rows.replaceChildren();
+    error.textContent = "";
+
+    const inputs = army.map((available, unit) => {
+        if (available === 0) {
+            return null;
+        }
+
+        const row = document.createElement("p");
+        const label = document.createElement("label");
+        const input = document.createElement("input");
+        label.textContent = unit_names[unit] + " (" + available + " available) ";
+        input.type = "number";
+        input.min = 0;
+        input.max = Math.min(available, count);
+        input.step = 1;
+        input.required = true;
+        input.value = losses[unit];
+        label.appendChild(input);
+        row.appendChild(label);
+        rows.appendChild(row);
+        return input;
+    });
+
+    function selected_losses() {
+        return inputs.map(input => input ? input.valueAsNumber : 0);
+    }
+
+    function validate(event) {
+        if (event.submitter?.value !== "ordered" && selected_losses().reduce(sum) !== count) {
+            event.preventDefault();
+            error.textContent = "Select exactly " + count + (count === 1 ? " unit." : " units.");
+        }
+    }
+
+    dialog.returnValue = "";
+    form.addEventListener("submit", validate);
+    return new Promise(finish => {
+        dialog.addEventListener("close", () => {
+            form.removeEventListener("submit", validate);
+            finish(dialog.returnValue === "manual" ? selected_losses() : losses);
+        }, { once: true });
+        dialog.showModal();
+    });
+}
+
+function show_battle_outcome(result)
+{
+    const outcomes = {
+        attacker: "The attacker takes the territory.",
+        defender: "The defender holds the territory.",
+        draw: "Both armies are eliminated. The territory is unclaimed and any crowns return to the reserve."
+    };
+    document.getElementById("output").innerHTML += "<br><br>" + outcomes[result.winner] + "\n";
+}
 
 function predict()
 {
-    var a0 = [parseInt(document.getElementById('s1').value),
-              parseInt(document.getElementById('a1').value),
-              parseInt(document.getElementById('c1').value),
-              parseInt(document.getElementById('f1').value)];
-    var d0 = [parseInt(document.getElementById('s2').value),
-              parseInt(document.getElementById('a2').value),
-              parseInt(document.getElementById('c2').value),
-              parseInt(document.getElementById('f2').value)];
-    var done = false;
-    var loops = 1000;
-    var success = 0;
-
-    var o = document.getElementById("output");
-
-    for (var i = 0; i < loops; i++) {
-        var a = a0.slice();
-        var d = d0.slice();
-
-        while (true) {
-            done = rank1(a, d, false);
-            if (done) {
-                break;
-            }
-
-            done = rank2(a, d, false);
-            if (done) {
-                break;
-            }
-
-            done = rank3(a, d, false);
-            if (done) {
-                break;
-            }
-
-            done = rank4(a, d, false);
-            if (done) {
-                break;
-            }
-        }
-
-        if (a.reduce(sum) > 0) {
-            success++;
-        }
+    const inputs = get_battle_inputs();
+    if (!inputs) {
+        return false;
     }
 
-    o.innerHTML += "<br>Chance of successful attack: " + Math.round((100.0 * success) / loops) + "%\n";
+    const trials = 1000;
+    const outcomes = { attacker: 0, defender: 0, draw: 0 };
+    show_castle_mode(inputs, true);
 
+    for (let trial = 0; trial < trials; trial++) {
+        const result = run_battle(inputs, true, false).next().value;
+        outcomes[result.winner]++;
+    }
+
+    document.getElementById("output").innerHTML +=
+        "<br>Chance of successful attack: " + (100 * outcomes.attacker / trials) + "%\n" +
+        "<br>Chance of successful defense: " + (100 * outcomes.defender / trials) + "%\n" +
+        "<br>Chance both armies are eliminated: " + (100 * outcomes.draw / trials) + "%\n";
     return false;
 }
 
-function resolve()
+async function resolve()
 {
-    var a = [parseInt(document.getElementById('s1').value),
-             parseInt(document.getElementById('a1').value),
-             parseInt(document.getElementById('c1').value),
-             parseInt(document.getElementById('f1').value)];
-    var d = [parseInt(document.getElementById('s2').value),
-             parseInt(document.getElementById('a2').value),
-             parseInt(document.getElementById('c2').value),
-             parseInt(document.getElementById('f2').value)];
-    var done = false;
-
-    while (true) {
-        done = rank1(a, d, true);
-        if (done) {
-            break;
-        }
-
-        done = rank2(a, d, true);
-        if (done) {
-            break;
-        }
-
-        done = rank3(a, d, true);
-        if (done) {
-            break;
-        }
-
-        done = rank4(a, d, true);
-        if (done) {
-            break;
-        }
+    const inputs = get_battle_inputs();
+    if (!inputs) {
+        return;
     }
 
-    return false;
+    const button = document.getElementById("resolve-button");
+    const automatic_rerolls = document.getElementById("auto-castle-rerolls").checked;
+    const manual_casualties = document.getElementById("manual-casualties").checked;
+    show_castle_mode(inputs, automatic_rerolls);
+    button.disabled = true;
+
+    try {
+        const battle = run_battle(inputs, automatic_rerolls, true, manual_casualties);
+        let step = battle.next();
+        while (!step.done) {
+            const decision = step.value.type === "reroll"
+                ? await choose_castle_reroll(step.value)
+                : await choose_casualties(step.value);
+            step = battle.next(decision);
+        }
+        show_battle_outcome(step.value);
+    } finally {
+        button.disabled = false;
+        button.focus();
+    }
 }
 
 function wipe()
@@ -377,7 +442,7 @@ function wipe()
 
 </script>
 
-<form id="form">
+<form id="form" onsubmit="return predict();">
 <table>
 <th></th>
 <th>Attacker</th>
@@ -404,13 +469,72 @@ function wipe()
 <td><input type="text" value="0" id="f2"></td>
 </tr>
 </table>
-<button onclick="return predict();">Predict</button>
-<button onclick="return resolve();">Resolve</button>
-<button onclick="wipe(); return false;">Clear</button>
-<button onclick="wipe(); return true;">Reset</button>
+<p>
+    <label><input type="checkbox" id="defender-castle"> Defender has a castle</label>
+</p>
+<p>
+    <label><input type="checkbox" id="auto-castle-rerolls" aria-describedby="castle-note" disabled> Use automatic castle rerolls in Resolve</label>
+    <br><small id="castle-note">Predict uses automatic rerolls. The defender spends a reroll when it improves their expected hits dealt minus hits taken for the current rank.</small>
+</p>
+<p id="loss-order-note">Units at the top of each list are lost first.</p>
+<p><label><input type="checkbox" id="manual-casualties"> Choose each side’s casualties during Resolve</label></p>
+<div class="loss-orders">
+    <fieldset aria-describedby="loss-order-note">
+        <legend>Attacker casualty order</legend>
+        <ol id="attacker-loss-order"></ol>
+    </fieldset>
+    <fieldset aria-describedby="loss-order-note">
+        <legend>Defender casualty order</legend>
+        <ol id="defender-loss-order"></ol>
+    </fieldset>
+</div>
+<button type="submit">Predict</button>
+<button type="button" id="resolve-button" onclick="resolve();">Resolve</button>
+<button type="button" onclick="wipe();">Clear</button>
+<button type="reset">Reset</button>
 </form>
 
-<div id="output">
-</div>
+<dialog id="castle-reroll-dialog" aria-labelledby="castle-reroll-title" aria-describedby="castle-reroll-rank castle-reroll-attacker castle-reroll-defender">
+    <form method="dialog">
+        <h2 id="castle-reroll-title">Use the castle reroll?</h2>
+        <p id="castle-reroll-rank"></p>
+        <p id="castle-reroll-attacker"></p>
+        <p id="castle-reroll-defender"></p>
+        <button value="keep" autofocus>Keep roll</button>
+        <button value="reroll">Reroll defender dice</button>
+    </form>
+</dialog>
+
+<dialog id="casualty-dialog" aria-labelledby="casualty-title" aria-describedby="casualty-instruction">
+    <form id="casualty-form" method="dialog">
+        <h2 id="casualty-title"></h2>
+        <p id="casualty-instruction"></p>
+        <div id="casualty-choices"></div>
+        <p id="casualty-error" role="alert"></p>
+        <button value="manual">Remove selected units</button>
+        <button value="ordered" formnovalidate>Use casualty order</button>
+    </form>
+</dialog>
+
+<div id="output"></div>
+
+<script>
+setup_loss_order("attacker");
+setup_loss_order("defender");
+
+const defender_castle = document.getElementById("defender-castle");
+const auto_castle_rerolls = document.getElementById("auto-castle-rerolls");
+defender_castle.addEventListener("change", () => {
+    auto_castle_rerolls.disabled = !defender_castle.checked;
+});
+auto_castle_rerolls.disabled = !defender_castle.checked;
+
+document.getElementById("form").addEventListener("reset", () => {
+    wipe();
+    setup_loss_order("attacker");
+    setup_loss_order("defender");
+    auto_castle_rerolls.disabled = true;
+});
+</script>
 
 </body></html>
