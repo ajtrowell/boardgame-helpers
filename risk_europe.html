@@ -211,6 +211,14 @@ h1, h2, h3, p { margin: 0; }
 .outcome span { display: block; font-size: .81rem; font-weight: 650; }
 .outcome strong { font-size: clamp(1.25rem, 4.5vw, 2.1rem); font-variant-numeric: tabular-nums; }
 .result-armies { margin-top: 1rem; }
+.reroll-feedback {
+    margin-block: .65rem;
+    padding: .5rem .65rem;
+    border-radius: .45rem;
+    background: var(--defend-wash);
+    color: var(--defend);
+    font-size: .88rem;
+}
 .survivors { padding: .75rem .9rem; border-left: 3px solid var(--team); border-radius: .4rem; background: var(--team-wash); }
 .survivors h3 { font-size: .98rem; margin-bottom: .2rem; color: var(--team); }
 .log-setup { padding: .85rem; background: #f1f3e9; border-radius: .65rem; }
@@ -350,6 +358,20 @@ const ranks = [
     { label: "Rank 4 - General Attack" }
 ];
 
+function describe_reroll(round, before, after, attacker, defender)
+{
+    const attacker_size = attacker.reduce(sum);
+    const defender_size = defender.reduce(sum);
+    const attacker_before = Math.min(before.on_attacker, attacker_size);
+    const attacker_after = Math.min(after.on_attacker, attacker_size);
+    const defender_before = Math.min(before.on_defender, defender_size);
+    const defender_after = Math.min(after.on_defender, defender_size);
+    const net_change = (attacker_after - defender_after) - (attacker_before - defender_before);
+    const verdict = net_change > 0 ? "Better for the defender" : net_change < 0 ? "Worse for the defender" : "No change";
+    return "Round " + round + " reroll · " + verdict + ". Attacker losses " + attacker_before + " → " +
+        attacker_after + ", defender losses " + defender_before + " → " + defender_after + ".";
+}
+
 function roll_dice(rank, count)
 {
     const dice = Array.from({ length: count }, roll);
@@ -441,6 +463,8 @@ function* run_battle(inputs, automatic_rerolls, show, manual_casualties = false)
     const attacker = inputs.attacker.slice();
     const defender = inputs.defender.slice();
     let round = 0;
+    let latest_feedback = "";
+    let pending_feedback = "";
 
     while (true) {
         round++;
@@ -461,17 +485,25 @@ function* run_battle(inputs, automatic_rerolls, show, manual_casualties = false)
             const attacker_dice = roll_dice(rank, attacker_count);
             const defender_dice = roll_dice(rank, defender_count);
             let rerolled_dice = null;
+            let reroll_feedback = "";
             let hits = rank_hits(rank, attacker_dice, defender_dice);
 
             if (reroll_available && defender_dice.length > 0) {
                 const use_reroll = automatic_rerolls
                     ? should_reroll(rank, attacker_dice, defender_dice, hits)
-                    : yield { type: "reroll", round, rank, attacker_dice, defender_dice, hits };
+                    : yield { type: "reroll", round, rank, attacker_dice, defender_dice, hits, feedback: pending_feedback };
+                pending_feedback = "";
 
                 if (use_reroll) {
                     reroll_available = false;
                     rerolled_dice = roll_dice(rank, defender_count);
+                    const original_hits = hits;
                     hits = rank_hits(rank, attacker_dice, rerolled_dice);
+                    if (!automatic_rerolls) {
+                        reroll_feedback = describe_reroll(round, original_hits, hits, attacker, defender);
+                        latest_feedback = reroll_feedback;
+                        pending_feedback = reroll_feedback;
+                    }
                 }
             }
 
@@ -482,7 +514,8 @@ function* run_battle(inputs, automatic_rerolls, show, manual_casualties = false)
             ]) {
                 let losses = ordered_losses(army, count, inputs.loss_orders[side]);
                 if (manual_casualties && count > 0 && count < army.reduce(sum) && army.filter(Boolean).length > 1) {
-                    losses = yield { type: "casualties", side, army: army.slice(), count, losses };
+                    losses = yield { type: "casualties", side, army: army.slice(), count, losses, feedback: pending_feedback };
+                    pending_feedback = "";
                 }
                 for (let unit = 0; unit < army.length; unit++) {
                     army[unit] -= losses[unit];
@@ -493,20 +526,27 @@ function* run_battle(inputs, automatic_rerolls, show, manual_casualties = false)
             }
 
             if (show) {
-                log_rank(round, rank, attacker_dice, defender_dice, rerolled_dice, casualties);
+                log_rank(round, rank, attacker_dice, defender_dice, rerolled_dice, casualties, reroll_feedback);
             }
 
             const attacker_left = attacker.some(Boolean);
             const defender_left = defender.some(Boolean);
             if (!attacker_left || !defender_left) {
                 const winner = attacker_left ? "attacker" : defender_left ? "defender" : "draw";
-                return { winner, attacker, defender };
+                return { winner, attacker, defender, reroll_feedback: latest_feedback };
             }
         }
     }
 }
 
-function choose_castle_reroll({ round, rank, attacker_dice, defender_dice, hits })
+function set_dialog_feedback(id, message)
+{
+    const feedback = document.getElementById(id);
+    feedback.textContent = message;
+    feedback.hidden = !message;
+}
+
+function choose_castle_reroll({ round, rank, attacker_dice, defender_dice, hits, feedback })
 {
     const dialog = document.getElementById("castle-reroll-dialog");
     const hit_label = count => count + (count === 1 ? " hit" : " hits");
@@ -515,6 +555,7 @@ function choose_castle_reroll({ round, rank, attacker_dice, defender_dice, hits 
         "Attacker rolls " + (attacker_dice.join(", ") || "none") + " (" + hit_label(hits.on_defender) + ")";
     document.getElementById("castle-reroll-defender").textContent =
         "Defender rolls " + defender_dice.join(", ") + " (" + hit_label(hits.on_attacker) + ")";
+    set_dialog_feedback("castle-reroll-feedback", feedback);
 
     dialog.returnValue = "";
     return new Promise(finish => {
@@ -523,7 +564,7 @@ function choose_castle_reroll({ round, rank, attacker_dice, defender_dice, hits 
     });
 }
 
-function choose_casualties({ side, army, count, losses })
+function choose_casualties({ side, army, count, losses, feedback })
 {
     const dialog = document.getElementById("casualty-dialog");
     const form = document.getElementById("casualty-form");
@@ -533,6 +574,7 @@ function choose_casualties({ side, army, count, losses })
     document.getElementById("casualty-title").textContent = side_name + " casualties";
     document.getElementById("casualty-instruction").textContent =
         "Choose " + count + (count === 1 ? " unit to remove." : " units to remove.");
+    set_dialog_feedback("casualty-reroll-feedback", feedback);
     rows.replaceChildren();
     error.textContent = "";
 
@@ -588,14 +630,17 @@ function predict()
 
     const trials = 1000;
     const outcomes = { attacker: 0, defender: 0, draw: 0 };
+    const survivor_totals = { attacker: 0, defender: 0 };
 
     for (let trial = 0; trial < trials; trial++) {
         const result = run_battle(inputs, true, false).next().value;
         outcomes[result.winner]++;
+        survivor_totals.attacker += result.attacker.reduce(sum);
+        survivor_totals.defender += result.defender.reduce(sum);
     }
 
     start_battle_log(inputs, true, true, false);
-    show_prediction(outcomes, trials);
+    show_prediction(outcomes, trials, survivor_totals, inputs);
     return false;
 }
 
@@ -787,7 +832,7 @@ function start_battle_log(inputs, is_prediction, automatic_rerolls, manual_casua
     }
 }
 
-function log_rank(round, rank, attacker_dice, defender_dice, rerolled_dice, casualties)
+function log_rank(round, rank, attacker_dice, defender_dice, rerolled_dice, casualties, reroll_feedback)
 {
     const log = document.getElementById("output");
     let group = log.lastElementChild;
@@ -804,6 +849,9 @@ function log_rank(round, rank, attacker_dice, defender_dice, rerolled_dice, casu
     if (rerolled_dice) {
         add_element(entry, "p", "Castle reroll: " + rerolled_dice.join(", "), "dice");
     }
+    if (reroll_feedback) {
+        add_element(entry, "p", reroll_feedback, "reroll-feedback");
+    }
     add_element(entry, "p", "Attacker losses: " + describe_army(casualties.attacker), "log-casualties");
     add_element(entry, "p", "Defender losses: " + describe_army(casualties.defender), "log-casualties");
 }
@@ -817,7 +865,7 @@ function replace_summary(title)
     return summary;
 }
 
-function show_prediction(outcomes, trials)
+function show_prediction(outcomes, trials, survivor_totals, inputs)
 {
     const summary = replace_summary("Battle odds");
     add_element(summary, "p", "Estimated from " + trials.toLocaleString() + " simulated battles.", "supporting");
@@ -833,6 +881,15 @@ function show_prediction(outcomes, trials)
         add_element(metric, "span", label);
         add_element(metric, "strong", chance.toFixed(1) + "%");
     }
+
+    const armies = add_element(summary, "div", "", "result-armies");
+    for (const [side, name] of [["attacker", "Attacker"], ["defender", "Defender"]]) {
+        const survivors = add_element(armies, "div", "", "survivors " + side + "-card");
+        add_element(survivors, "h3", name + " expected survivors");
+        const remaining = (survivor_totals[side] / trials).toFixed(1);
+        const starting = inputs[side].reduce(sum);
+        add_element(survivors, "p", remaining + " / " + starting.toLocaleString() + (starting === 1 ? " unit" : " units"));
+    }
     select_tab("results", true);
 }
 
@@ -846,6 +903,9 @@ function show_battle_outcome(result)
     };
     const summary = replace_summary(titles[result.winner]);
     add_element(summary, "p", outcomes[result.winner], "supporting");
+    if (result.reroll_feedback) {
+        add_element(summary, "p", result.reroll_feedback, "reroll-feedback");
+    }
     const armies = add_element(summary, "div", "", "result-armies");
     for (const [side, name] of [["attacker", "Attacker"], ["defender", "Defender"]]) {
         const survivors = add_element(armies, "div", "", "survivors " + side + "-card");
@@ -958,9 +1018,10 @@ function wipe()
     </div>
 </main>
 
-<dialog id="castle-reroll-dialog" aria-labelledby="castle-reroll-title" aria-describedby="castle-reroll-rank castle-reroll-attacker castle-reroll-defender">
+<dialog id="castle-reroll-dialog" aria-labelledby="castle-reroll-title" aria-describedby="castle-reroll-feedback castle-reroll-rank castle-reroll-attacker castle-reroll-defender">
     <form method="dialog">
         <h2 id="castle-reroll-title">Use the castle reroll?</h2>
+        <p id="castle-reroll-feedback" class="reroll-feedback" hidden></p>
         <p id="castle-reroll-rank"></p>
         <p id="castle-reroll-attacker"></p>
         <p id="castle-reroll-defender"></p>
@@ -971,9 +1032,10 @@ function wipe()
     </form>
 </dialog>
 
-<dialog id="casualty-dialog" aria-labelledby="casualty-title" aria-describedby="casualty-instruction">
+<dialog id="casualty-dialog" aria-labelledby="casualty-title" aria-describedby="casualty-reroll-feedback casualty-instruction">
     <form id="casualty-form" method="dialog">
         <h2 id="casualty-title"></h2>
+        <p id="casualty-reroll-feedback" class="reroll-feedback" hidden></p>
         <p id="casualty-instruction"></p>
         <div id="casualty-choices"></div>
         <p id="casualty-error" role="alert"></p>
