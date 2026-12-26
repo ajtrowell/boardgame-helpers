@@ -123,7 +123,15 @@ h1, h2, h3, p { margin: 0; }
 .unit-row + .unit-row { border-top: 1px solid #e8ebe3; }
 .unit-label { display: block; font-size: .89rem; font-weight: 700; }
 .unit-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .65rem; align-items: center; }
+.unit-slider { display: flex; min-width: 0; }
 .unit-controls input[type="range"] { width: 100%; height: 2.75rem; min-width: 0; margin: 0; accent-color: var(--team); }
+@media (any-pointer: coarse) {
+    .unit-slider.drag-ready {
+        touch-action: pan-y;
+        touch-action: pan-y pinch-zoom;
+    }
+    .unit-slider.drag-ready input { pointer-events: none; }
+}
 .stepper { display: grid; grid-template-columns: 2.75rem 3.25rem 2.75rem; }
 .stepper button, .stepper input {
     min-height: 2.75rem;
@@ -740,6 +748,76 @@ function update_army_total(side)
     document.getElementById(side + "-total").textContent = total + (total === 1 ? " unit" : " units");
 }
 
+function setup_slider_drag(surface, slider)
+{
+    if (typeof PointerEvent === "undefined") {
+        return;
+    }
+
+    surface.classList.add("drag-ready");
+    const movement_threshold = 8;
+    let gesture = null;
+
+    function move_slider(client_x) {
+        const bounds = slider.getBoundingClientRect();
+        const inset = Math.min(8, bounds.width / 4);
+        const position = (client_x - bounds.left - inset) / (bounds.width - 2 * inset);
+        const value = Math.round(Math.max(0, Math.min(1, position)) * Number(slider.max));
+
+        if (slider.valueAsNumber !== value) {
+            slider.value = value;
+            slider.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+    }
+
+    surface.addEventListener("pointerdown", event => {
+        // A fine-pointer desktop still hits the native range directly.
+        if (event.target !== surface || !event.isPrimary || event.button !== 0 || gesture) {
+            return;
+        }
+
+        const mouse = event.pointerType === "mouse";
+        gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: mouse };
+        surface.setPointerCapture(event.pointerId);
+        if (mouse) {
+            event.preventDefault();
+            slider.focus({ preventScroll: true });
+            move_slider(event.clientX);
+        }
+    });
+
+    surface.addEventListener("pointermove", event => {
+        if (event.pointerId !== gesture?.id) {
+            return;
+        }
+
+        if (!gesture.dragging) {
+            const horizontal = Math.abs(event.clientX - gesture.x);
+            const vertical = Math.abs(event.clientY - gesture.y);
+            if (Math.max(horizontal, vertical) < movement_threshold) {
+                return;
+            }
+            if (horizontal <= 1.25 * vertical) {
+                gesture = null;
+                return;
+            }
+            gesture.dragging = true;
+        }
+
+        move_slider(event.clientX);
+    });
+
+    function end_gesture(event) {
+        if (event.pointerId === gesture?.id) {
+            gesture = null;
+        }
+    }
+
+    for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) {
+        surface.addEventListener(event, end_gesture);
+    }
+}
+
 function setup_army_controls(side, suffix)
 {
     const list = document.getElementById(side + "-units");
@@ -751,7 +829,8 @@ function setup_army_controls(side, suffix)
         const row = add_element(list, "div", "", "unit-row");
         const label = add_element(row, "label", name, "unit-label");
         const controls = add_element(row, "div", "", "unit-controls");
-        const slider = add_element(controls, "input");
+        const slider_surface = add_element(controls, "div", "", "unit-slider");
+        const slider = add_element(slider_surface, "input");
         const stepper = add_element(controls, "div", "", "stepper");
         const less = add_element(stepper, "button", "−");
         const number = add_element(stepper, "input");
@@ -772,6 +851,7 @@ function setup_army_controls(side, suffix)
         slider.defaultValue = 0;
         slider.dataset.defaultMax = limits[unit];
         slider.setAttribute("aria-label", name + " slider");
+        setup_slider_drag(slider_surface, slider);
 
         function sync_from_number() {
             const count = read_count(number);
@@ -946,7 +1026,7 @@ function wipe()
             <section class="panel" id="armies-panel" role="tabpanel" aria-labelledby="armies-tab" tabindex="0">
                 <header class="panel-heading">
                     <h2>Set up the battle</h2>
-                    <p class="supporting">Drag the sliders, tap + or −, or enter an exact unit count.</p>
+                    <p class="supporting">Drag a slider sideways, tap + or −, or enter an exact unit count.</p>
                 </header>
                 <div class="army-grid">
                     <fieldset class="army-card attacker-card">
